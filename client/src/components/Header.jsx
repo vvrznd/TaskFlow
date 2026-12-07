@@ -1,3 +1,3 @@
-export default function Header() {
-  return <header className="topbar"><div><p className="eyebrow">Учебный проект</p><h1>Добро пожаловать в TaskFlow</h1><p className="subtitle">Здесь будут собраны ваши задачи, проекты и прогресс.</p></div><button className="primaryButton" type="button">+ Новая задача</button></header>;
+export default function Header({onCreateTask}) {
+ return <header className="topbar"><div><p className="eyebrow">TaskFlow</p><h1>Мои задачи</h1><p className="subtitle">Создавайте и отслеживайте свои задачи.</p></div><button className="primaryButton" onClick={onCreateTask}>+ Новая задача</button></header>;
 }

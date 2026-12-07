@@ -1,4 +1,4 @@
-export const tasks = [
+export const initialTasks = [
   {
     "id": 1,
     "title": "Подготовить макет главной страницы",
@@ -38,5 +38,13 @@ export const tasks = [
     "status": "В работе",
     "priority": "Средний",
     "dueDate": "26 сентября"
+  },
+  {
+    "id": 6,
+    "title": "Проверить сохранение задач",
+    "project": "TaskFlow",
+    "status": "Нужно сделать",
+    "priority": "Средний",
+    "dueDate": "28 сентября"
   }
 ];
