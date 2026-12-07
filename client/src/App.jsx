@@ -1,43 +1,32 @@
 import {useEffect,useMemo,useState} from 'react';
+import {Routes,Route,Link} from 'react-router-dom';
 import Sidebar from './components/Sidebar.jsx';
-import Header from './components/Header.jsx';
-import StatCard from './components/StatCard.jsx';
 import TaskCard from './components/TaskCard.jsx';
 import TaskForm from './components/TaskForm.jsx';
 import TaskToolbar from './components/TaskToolbar.jsx';
-import {initialTasks} from './data/tasks.js';
+import TaskDetailPage from './pages/TaskDetailPage.jsx';
+import {getTasks,createTask,updateTask,deleteTask} from './api/tasksApi.js';
 
-function loadTasks() {
- try { const saved=localStorage.getItem('taskflow-tasks'); return saved?JSON.parse(saved):initialTasks; }
- catch { return initialTasks; }
+function TasksPage({tasks,onCreate,onEdit,onDelete,onStatus,onRefresh}) {
+ const [search,setSearch]=useState(''),[status,setStatus]=useState('Все');
+ const filtered=useMemo(()=>tasks.filter(t=>(t.title+' '+t.project).toLowerCase().includes(search.toLowerCase())&&(status==='Все'||t.status===status)),[tasks,search,status]);
+ return <section className="panel"><div className="sectionHeading"><h1>Мои задачи</h1><button className="primaryButton" onClick={onCreate}>+ Новая задача</button></div>
+  <TaskToolbar search={search} statusFilter={status} onSearchChange={setSearch} onStatusFilterChange={setStatus}/><button onClick={onRefresh}>Обновить</button>
+  <div className="taskList">{filtered.map(t=><TaskCard key={t.id} task={t} onEdit={onEdit} onDelete={onDelete} onStatusChange={onStatus}/>)}</div>
+  {!filtered.length&&<p>Задачи не найдены.</p>}</section>;
 }
-export default function App() {
- const [tasks,setTasks]=useState(loadTasks);
- const [search,setSearch]=useState('');
- const [statusFilter,setStatusFilter]=useState('Все');
- const [editingTask,setEditingTask]=useState(null);
- const [formOpen,setFormOpen]=useState(false);
- useEffect(()=>localStorage.setItem('taskflow-tasks',JSON.stringify(tasks)),[tasks]);
- const filteredTasks=useMemo(()=>tasks.filter(task=>
-  (task.title+' '+task.project).toLowerCase().includes(search.trim().toLowerCase()) &&
-  (statusFilter==='Все'||task.status===statusFilter)),[tasks,search,statusFilter]);
- const openCreate=()=>{setEditingTask(null);setFormOpen(true)};
- const openEdit=task=>{setEditingTask(task);setFormOpen(true)};
- const saveTask=data=>{
-  if(editingTask)setTasks(current=>current.map(t=>t.id===editingTask.id?{...t,...data}:t));
-  else setTasks(current=>[{id:crypto.randomUUID(),...data},...current]);
-  setFormOpen(false);setEditingTask(null);
- };
- const deleteTask=id=>{if(confirm('Удалить задачу?'))setTasks(current=>current.filter(t=>t.id!==id))};
- const changeStatus=(id,status)=>setTasks(current=>current.map(t=>t.id===id?{...t,status}:t));
- const resetTasks=()=>setTasks(initialTasks);
- const done=tasks.filter(t=>t.status==='Готово').length;
- const progress=tasks.filter(t=>t.status==='В работе').length;
- const projects=new Set(tasks.map(t=>t.project)).size;
- return <div className="appShell"><Sidebar/><main className="content"><Header onCreateTask={openCreate}/>
-  <section className="statsGrid"><StatCard label="Всего задач" value={tasks.length} note="Все записи"/><StatCard label="В работе" value={progress} note="Активные задачи"/><StatCard label="Готово" value={done} note="Завершенные"/><StatCard label="Проектов" value={projects} note="Уникальные проекты"/></section>
-  <section className="panel"><div className="sectionHeading"><h2>Мои задачи</h2><button onClick={resetTasks}>Исходные задачи</button></div>
-   <TaskToolbar search={search} statusFilter={statusFilter} onSearchChange={setSearch} onStatusFilterChange={setStatusFilter}/>
-   <p>Найдено задач: {filteredTasks.length}</p><div className="taskList">{filteredTasks.map(task=><TaskCard key={task.id} task={task} onEdit={openEdit} onDelete={deleteTask} onStatusChange={changeStatus}/>)}</div>
-  </section></main>{formOpen&&<TaskForm task={editingTask} onSave={saveTask} onCancel={()=>setFormOpen(false)}/>}</div>;
+export default function App(){
+ const [tasks,setTasks]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[form,setForm]=useState(null);
+ async function refresh(){setError('');try{setTasks(await getTasks());}catch(e){setError(e.message);}finally{setLoading(false);}}
+ useEffect(()=>{refresh();},[]);
+ async function save(data){try{if(form?.id)await updateTask(form.id,data);else await createTask(data);setForm(null);await refresh();}catch(e){setError(e.message);}}
+ async function remove(id){if(confirm('Удалить задачу?')){try{await deleteTask(id);await refresh();}catch(e){setError(e.message);}}}
+ async function changeStatus(id,status){try{await updateTask(id,{status});await refresh();}catch(e){setError(e.message);}}
+ if(loading)return <p className="loading">Загрузка задач...</p>;
+ return <div className="appShell"><Sidebar/><main className="content"><header className="topbar"><div><p className="eyebrow">TaskFlow</p><h1>Планирование задач</h1><p>Данные загружаются через REST API.</p></div><Link to="/tasks">Все задачи</Link></header>
+ {error&&<p className="error">{error}</p>}
+ <Routes><Route path="/" element={<section className="panel"><h2>Всего задач: {tasks.length}</h2><TasksPage tasks={tasks.slice(0,3)} onCreate={()=>setForm({})} onEdit={setForm} onDelete={remove} onStatus={changeStatus} onRefresh={refresh}/></section>}/>
+ <Route path="/tasks" element={<TasksPage tasks={tasks} onCreate={()=>setForm({})} onEdit={setForm} onDelete={remove} onStatus={changeStatus} onRefresh={refresh}/>}/>
+ <Route path="/tasks/:id" element={<TaskDetailPage/>}/></Routes></main>
+ {form&&<div className="modal"><TaskForm task={form.id?form:null} onSave={save} onCancel={()=>setForm(null)}/></div>}</div>;
 }

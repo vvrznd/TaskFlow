@@ -1,3 +1,2 @@
-export default function Sidebar() {
- return <aside className="sidebar"><div className="brand"><div className="brandMark">T</div><div><strong>TaskFlow</strong><small>student edition</small></div></div><nav><a className="active">Обзор</a><a>Мои задачи</a><a>Проекты</a></nav><div className="sidebarNote"><strong>Практика 2</strong><span>Интерактивные задачи и localStorage</span></div></aside>;
-}
+import {NavLink} from 'react-router-dom';
+export default function Sidebar(){return <aside className="sidebar"><div className="brand"><div className="brandMark">T</div><div><strong>TaskFlow</strong><small>student edition</small></div></div><nav><NavLink to="/" end>Обзор</NavLink><NavLink to="/tasks">Мои задачи</NavLink></nav><div className="sidebarNote"><strong>Практика 5</strong><span>React + REST API + Router</span></div></aside>;}
