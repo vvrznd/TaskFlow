@@ -1,7 +1,2 @@
 import {Link} from 'react-router-dom';
-export default function TaskCard({task,onEdit,onDelete,onStatusChange}) {
- return <article className="taskCard"><div className="taskTop"><span>{task.priority}</span><span>{task.project}</span></div>
-  <h3><Link to={`/tasks/${task.id}`}>{task.title}</Link></h3><p>{task.description||'Описание не добавлено'}</p>
-  <div className="taskMeta"><span>{task.dueDate||'Без срока'}</span><select aria-label="Статус задачи" value={task.status} onChange={e=>onStatusChange(task.id,e.target.value)}><option>Нужно сделать</option><option>В работе</option><option>Готово</option></select></div>
-  <div className="actions"><button onClick={()=>onEdit(task)}>Изменить</button><button onClick={()=>onDelete(task.id)}>Удалить</button></div></article>;
-}
+export default function TaskCard({task,onEdit,onDelete,onStatus}) {return <article className="task-card"><div className="task-top"><span className={`priority ${task.priority==='Высокий'?'high':task.priority==='Низкий'?'low':''}`}>{task.priority}</span><span className="project">{task.project}</span></div><h3><Link to={`/tasks/${task.id}`}>{task.title}</Link></h3><p>{task.description||'Описание не добавлено'}</p><div className="task-meta"><span>{task.dueDate?`Срок: ${String(task.dueDate).slice(0,10)}`:'Без срока'}</span><select aria-label="Статус задачи" value={task.status} onChange={e=>onStatus(task.id,e.target.value)}><option>Нужно сделать</option><option>В работе</option><option>Готово</option></select></div><div className="actions"><button className="secondary" onClick={()=>onEdit(task)}>Изменить</button><button className="danger" onClick={()=>onDelete(task.id)}>Удалить</button></div></article>}
