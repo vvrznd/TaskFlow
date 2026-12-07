@@ -17,10 +17,29 @@ CREATE TABLE IF NOT EXISTS tasks (
   due_date DATE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-CREATE TABLE IF NOT EXISTS session (
-  sid VARCHAR NOT NULL COLLATE "default",
-  sess JSON NOT NULL,
-  expire TIMESTAMP(6) NOT NULL,
-  CONSTRAINT session_pkey PRIMARY KEY (sid)
-);
 CREATE INDEX IF NOT EXISTS idx_tasks_user_id ON tasks(user_id);
+
+-- PostgreSQL session storage (connect-pg-simple)
+CREATE TABLE IF NOT EXISTS user_sessions (
+  sid VARCHAR NOT NULL,
+  sess JSON NOT NULL,
+  expire TIMESTAMP(6) NOT NULL
+);
+DO $$
+DECLARE
+  existing_primary_key TEXT;
+BEGIN
+  SELECT pg_get_constraintdef(oid)
+  INTO existing_primary_key
+  FROM pg_constraint
+  WHERE conrelid = 'public.user_sessions'::regclass
+    AND contype = 'p';
+
+  IF existing_primary_key IS NULL THEN
+    ALTER TABLE public.user_sessions
+      ADD CONSTRAINT user_sessions_pkey PRIMARY KEY (sid);
+  ELSIF existing_primary_key <> 'PRIMARY KEY (sid)' THEN
+    RAISE EXCEPTION 'Unexpected primary key on user_sessions: %', existing_primary_key;
+  END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS idx_user_sessions_expire ON user_sessions(expire);

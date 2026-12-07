@@ -1,0 +1,2 @@
+import{render,screen}from'@testing-library/react';import{MemoryRouter,Route,Routes}from'react-router-dom';import{describe,it,expect}from'vitest';import ProtectedRoute from'../components/ProtectedRoute.jsx';
+describe('ProtectedRoute',()=>{it('перенаправляет гостя на страницу входа',()=>{render(<MemoryRouter initialEntries={['/profile']}><Routes><Route path="/profile" element={<ProtectedRoute user={null}><p>Профиль</p></ProtectedRoute>}/><Route path="/login" element={<p>Вход</p>}/></Routes></MemoryRouter>);expect(screen.getByText('Вход')).toBeInTheDocument()})});

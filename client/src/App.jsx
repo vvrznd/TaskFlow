@@ -1,4 +1,185 @@
-import {useEffect,useMemo,useState} from 'react';import {Routes,Route,Navigate} from 'react-router-dom';import Sidebar from './components/Sidebar.jsx';import TaskCard from './components/TaskCard.jsx';import TaskForm from './components/TaskForm.jsx';import TaskDetailPage from './pages/TaskDetailPage.jsx';import ProfilePage from './pages/ProfilePage.jsx';import {LoginPage,RegisterPage} from './pages/AuthPages.jsx';import {getCurrentUser,logoutUser} from './api/authApi.js';import {getTasks,createTask,updateTask,deleteTask,getStats} from './api/tasksApi.js';
-function Dashboard({tasks,stats,onCreate,onEdit,onDelete,onStatus,onRefresh}){return <><header className="page-header"><div><p className="eyebrow">Планирование и контроль</p><h1>Добро пожаловать в TaskFlow</h1><p>Все учебные и личные задачи в одном месте.</p></div><button className="primary" onClick={onCreate}>＋ Новая задача</button></header><div className="stats"><div><b>{stats?.total??tasks.length}</b><span>Всего задач</span></div><div><b>{stats?.in_progress??tasks.filter(t=>t.status==='В работе').length}</b><span>В работе</span></div><div><b>{stats?.done??tasks.filter(t=>t.status==='Готово').length}</b><span>Готово</span></div><div><b>{tasks.filter(t=>t.dueDate&&new Date(t.dueDate)<new Date()&&t.status!=='Готово').length}</b><span>Просрочено</span></div></div><TaskList tasks={tasks} onEdit={onEdit} onDelete={onDelete} onStatus={onStatus} onRefresh={onRefresh}/></>}
-function TaskList({tasks,onEdit,onDelete,onStatus,onRefresh}){const [search,setSearch]=useState(''),[status,setStatus]=useState('Все'),[priority,setPriority]=useState('Все');const shown=useMemo(()=>tasks.filter(t=>(t.title+' '+t.project+' '+t.description).toLowerCase().includes(search.toLowerCase())&&(status==='Все'||t.status===status)&&(priority==='Все'||t.priority===priority)),[tasks,search,status,priority]);return <section><div className="toolbar"><input placeholder="Поиск задач..." value={search} onChange={e=>setSearch(e.target.value)}/><select value={status} onChange={e=>setStatus(e.target.value)}><option>Все</option><option>Нужно сделать</option><option>В работе</option><option>Готово</option></select><select value={priority} onChange={e=>setPriority(e.target.value)}><option>Все</option><option>Низкий</option><option>Средний</option><option>Высокий</option></select><button className="secondary" onClick={onRefresh}>Обновить</button></div><div className="task-grid">{shown.map(t=><TaskCard key={t.id} task={t} onEdit={onEdit} onDelete={onDelete} onStatus={onStatus}/>)}</div>{!shown.length&&<p className="empty">Задачи не найдены.</p>}</section>}
-export default function App(){const [user,setUser]=useState(null),[checking,setChecking]=useState(true),[tasks,setTasks]=useState([]),[stats,setStats]=useState(null),[form,setForm]=useState(null),[error,setError]=useState('');async function refresh(){const [t,s]=await Promise.all([getTasks(),getStats()]);setTasks(t);setStats(s)}useEffect(()=>{getCurrentUser().then(setUser).catch(()=>{}).finally(()=>setChecking(false))},[]);useEffect(()=>{if(user)refresh().catch(e=>setError(e.message))},[user]);async function save(data){try{if(form?.id)await updateTask(form.id,data);else await createTask(data);setForm(null);await refresh()}catch(e){setError(e.message)}}async function remove(id){if(!confirm('Удалить задачу?'))return;try{await deleteTask(id);await refresh()}catch(e){setError(e.message)}}async function status(id,value){try{await updateTask(id,{status:value});await refresh()}catch(e){setError(e.message)}}async function logout(){await logoutUser();setUser(null);setTasks([])}if(checking)return <div className="loading">Загрузка TaskFlow...</div>;return <Routes><Route path="/login" element={user?<Navigate to="/"/>:<LoginPage onAuthenticated={setUser}/>} /><Route path="/register" element={user?<Navigate to="/"/>:<RegisterPage onAuthenticated={setUser}/>} /><Route path="*" element={!user?<Navigate to="/login"/>:<div className="layout"><Sidebar user={user} onLogout={logout}/><main className="main">{error&&<p className="error">{error}</p>}<Routes><Route path="/" element={<Dashboard tasks={tasks} stats={stats} onCreate={()=>setForm({})} onEdit={setForm} onDelete={remove} onStatus={status} onRefresh={()=>refresh().catch(e=>setError(e.message))}/>} /><Route path="/tasks" element={<TaskList tasks={tasks} onEdit={setForm} onDelete={remove} onStatus={status} onRefresh={()=>refresh().catch(e=>setError(e.message))}/>} /><Route path="/tasks/:id" element={<TaskDetailPage/>}/><Route path="/profile" element={<ProfilePage user={user}/>} /></Routes></main>{form&&<div className="modal-backdrop"><TaskForm task={form.id?form:null} onSave={save} onCancel={()=>setForm(null)}/></div>}</div>} /></Routes>}
+import { useCallback, useEffect, useState } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import Sidebar from './components/Sidebar.jsx';
+import TaskForm from './components/TaskForm.jsx';
+import LoadingState from './components/LoadingState.jsx';
+import ProtectedRoute from './components/ProtectedRoute.jsx';
+import DashboardPage from './pages/DashboardPage.jsx';
+import TasksPage from './pages/TasksPage.jsx';
+import TaskDetailsPage from './pages/TaskDetailsPage.jsx';
+import NotFoundPage from './pages/NotFoundPage.jsx';
+import ProfilePage from './pages/ProfilePage.jsx';
+import { LoginPage, RegisterPage } from './pages/AuthPages.jsx';
+import { getCurrentUser, logoutUser } from './api/authApi.js';
+import { createTask, deleteTask, getStats, getTasks, updateTask } from './api/tasksApi.js';
+
+function AppLayout({ user, onLogout, children, form, onSave, onCancel }) {
+  return (
+    <div className="layout">
+      <Sidebar user={user} onLogout={onLogout} />
+      <main className="main">{children}</main>
+      {form && (
+        <div className="modal-backdrop">
+          <TaskForm task={form.id ? form : null} onSave={onSave} onCancel={onCancel} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [loadingTasks, setLoadingTasks] = useState(false);
+  const [tasks, setTasks] = useState([]);
+  const [stats, setStats] = useState(null);
+  const [form, setForm] = useState(null);
+  const [error, setError] = useState('');
+
+  const refresh = useCallback(async () => {
+    setLoadingTasks(true);
+    setError('');
+    try {
+      const [taskRows, taskStats] = await Promise.all([getTasks(), getStats()]);
+      setTasks(taskRows);
+      setStats(taskStats);
+    } catch (requestError) {
+      setError(requestError.message);
+      throw requestError;
+    } finally {
+      setLoadingTasks(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getCurrentUser()
+      .then((currentUser) => {
+        if (active) setUser(currentUser);
+      })
+      .catch(() => {
+        if (active) setUser(null);
+      })
+      .finally(() => {
+        if (active) setCheckingSession(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (user) {
+      refresh().catch(() => {});
+    } else {
+      setTasks([]);
+      setStats(null);
+    }
+  }, [user, refresh]);
+
+  async function saveTask(data) {
+    try {
+      if (form?.id) {
+        await updateTask(form.id, data);
+      } else {
+        await createTask(data);
+      }
+      setForm(null);
+      await refresh();
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  }
+
+  async function removeTask(id) {
+    if (!window.confirm('Удалить задачу?')) return;
+    try {
+      await deleteTask(id);
+      await refresh();
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  }
+
+  async function changeTaskStatus(id, status) {
+    try {
+      await updateTask(id, { status });
+      await refresh();
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  }
+
+  async function logout() {
+    try {
+      await logoutUser();
+    } finally {
+      setUser(null);
+      setTasks([]);
+      setStats(null);
+    }
+  }
+
+  if (checkingSession) return <LoadingState message="Проверка сессии TaskFlow..." />;
+
+  const pageLayout = (content) => (
+    <AppLayout
+      user={user}
+      onLogout={logout}
+      form={form}
+      onSave={saveTask}
+      onCancel={() => setForm(null)}
+    >
+      {content}
+    </AppLayout>
+  );
+
+  const protectedPage = (content) => (
+    <ProtectedRoute user={user}>{pageLayout(content)}</ProtectedRoute>
+  );
+
+  return (
+    <Routes>
+      <Route
+        path="/login"
+        element={user ? <Navigate to="/" replace /> : <LoginPage onAuthenticated={setUser} />}
+      />
+      <Route
+        path="/register"
+        element={user ? <Navigate to="/" replace /> : <RegisterPage onAuthenticated={setUser} />}
+      />
+      <Route
+        path="/"
+        element={protectedPage(
+          <DashboardPage
+            tasks={tasks}
+            stats={stats}
+            loading={loadingTasks}
+            error={error}
+            onRetry={() => refresh().catch(() => {})}
+            onCreateTask={() => setForm({})}
+            onEdit={setForm}
+            onDelete={removeTask}
+            onStatusChange={changeTaskStatus}
+          />,
+        )}
+      />
+      <Route
+        path="/tasks"
+        element={protectedPage(
+          <TasksPage
+            tasks={tasks}
+            loading={loadingTasks}
+            error={error}
+            onRetry={() => refresh().catch(() => {})}
+            onCreateTask={() => setForm({})}
+            onEdit={setForm}
+            onDelete={removeTask}
+            onStatusChange={changeTaskStatus}
+          />,
+        )}
+      />
+      <Route path="/tasks/:id" element={protectedPage(<TaskDetailsPage />)} />
+      <Route path="/profile" element={protectedPage(<ProfilePage user={user} />)} />
+      <Route path="*" element={protectedPage(<NotFoundPage />)} />
+    </Routes>
+  );
+}

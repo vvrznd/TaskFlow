@@ -1,0 +1,1 @@
+export default function ErrorState({message='Не удалось загрузить данные. Попробуйте ещё раз.',onRetry}) { return <div className="error-state" role="alert"><p>{message}</p>{onRetry&&<button className="secondary" onClick={onRetry}>Повторить</button>}</div>; }

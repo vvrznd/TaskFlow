@@ -7,6 +7,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pool } from './db/pool.js';
 import { requireAuth } from './middleware/requireAuth.js';
+import { notFound } from './middleware/notFound.js';
+import { errorHandler } from './middleware/errorHandler.js';
 import { validateTask } from './validation/validators.js';
 
 const app = express();
@@ -24,14 +26,15 @@ if (process.env.NODE_ENV !== 'production') {
 
 app.use(express.json());
 app.use(session({
-  store: new PgStore({ pool, tableName: 'session', createTableIfMissing: false }),
+  store: new PgStore({ pool, tableName: 'user_sessions', createTableIfMissing: false }),
   secret: process.env.SESSION_SECRET || 'development-secret-change-me',
   resave: false,
   saveUninitialized: false,
   cookie: {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    // COOKIE_SECURE=false допустим для локального HTTP; на HTTPS-сервере задайте true.
+    secure: process.env.COOKIE_SECURE === 'true',
     maxAge: 7 * 24 * 60 * 60 * 1000,
   },
 }));
@@ -42,7 +45,7 @@ async function getUserProfile(userId) {
        u.id,
        u.name,
        u.email,
-       u.created_at,
+       u.created_at AS "createdAt",
        COUNT(t.id)::int AS "taskCount"
      FROM users u
      LEFT JOIN tasks t ON t.user_id = u.id
@@ -56,7 +59,7 @@ async function getUserProfile(userId) {
 app.get('/api/health', async (req, res, next) => {
   try {
     await pool.query('SELECT 1');
-    res.json({ status: 'ok' });
+    res.json({ status: 'ok', database: 'connected' });
   } catch (error) {
     next(error);
   }
@@ -142,7 +145,7 @@ app.get('/api/tasks', requireAuth, async (req, res, next) => {
   try {
     const values = [req.session.userId];
     let sql = `SELECT id, title, description, project, status, priority,
-                      due_date AS "dueDate", created_at
+                      due_date AS "dueDate", created_at AS "createdAt", updated_at AS "updatedAt"
                FROM tasks WHERE user_id = $1`;
 
     for (const [key, column] of [['status', 'status'], ['priority', 'priority'], ['project', 'project']]) {
@@ -164,7 +167,7 @@ app.get('/api/tasks/:id', requireAuth, async (req, res, next) => {
   try {
     const result = await pool.query(
       `SELECT id, title, description, project, status, priority,
-              due_date AS "dueDate", created_at
+              due_date AS "dueDate", created_at AS "createdAt", updated_at AS "updatedAt"
        FROM tasks WHERE id = $1 AND user_id = $2`,
       [req.params.id, req.session.userId],
     );
@@ -193,7 +196,7 @@ app.post('/api/tasks', requireAuth, async (req, res, next) => {
       `INSERT INTO tasks(user_id, title, description, project, status, priority, due_date)
        VALUES($1, $2, $3, $4, $5, $6, $7)
        RETURNING id, title, description, project, status, priority,
-                 due_date AS "dueDate", created_at`,
+                 due_date AS "dueDate", created_at AS "createdAt", updated_at AS "updatedAt"`,
       [req.session.userId, title.trim(), description, project, status, priority, dueDate || null],
     );
     res.status(201).json(result.rows[0]);
@@ -208,7 +211,9 @@ app.patch('/api/tasks/:id', requireAuth, async (req, res, next) => {
     if (errors.length) return res.status(400).json({ message: errors.join('. ') });
 
     const current = await pool.query(
-      'SELECT * FROM tasks WHERE id = $1 AND user_id = $2',
+      `SELECT id, title, description, project, status, priority,
+              due_date AS "dueDate", created_at AS "createdAt", updated_at AS "updatedAt"
+       FROM tasks WHERE id = $1 AND user_id = $2`,
       [req.params.id, req.session.userId],
     );
     if (!current.rowCount) return res.status(404).json({ message: 'Задача не найдена' });
@@ -217,10 +222,10 @@ app.patch('/api/tasks/:id', requireAuth, async (req, res, next) => {
     const result = await pool.query(
       `UPDATE tasks
        SET title = $1, description = $2, project = $3, status = $4,
-           priority = $5, due_date = $6
+           priority = $5, due_date = $6, updated_at = NOW()
        WHERE id = $7 AND user_id = $8
        RETURNING id, title, description, project, status, priority,
-                 due_date AS "dueDate", created_at`,
+                 due_date AS "dueDate", created_at AS "createdAt", updated_at AS "updatedAt"`,
       [
         task.title.trim(),
         task.description,
@@ -255,7 +260,7 @@ app.get('/api/stats', requireAuth, async (req, res, next) => {
   try {
     const result = await pool.query(
       `SELECT COUNT(*)::int AS total,
-              COUNT(*) FILTER (WHERE status = 'В работе')::int AS in_progress,
+              COUNT(*) FILTER (WHERE status = 'В работе')::int AS "inProgress",
               COUNT(*) FILTER (WHERE status = 'Готово')::int AS done
        FROM tasks WHERE user_id = $1`,
       [req.session.userId],
@@ -266,5 +271,15 @@ app.get('/api/stats', requireAuth, async (req, res, next) => {
   }
 });
 
+if (process.env.NODE_ENV === 'production') {
+  app.use(express.static(clientDist));
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api/')) return next();
+    res.sendFile(path.join(clientDist, 'index.html'));
+  });
+}
+
+app.use(notFound);
+app.use(errorHandler);
 
 export default app;

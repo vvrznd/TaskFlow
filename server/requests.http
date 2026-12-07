@@ -1,31 +1,71 @@
 @baseUrl = http://localhost:3000
+@taskId = ВСТАВЬ_UUID_СОЗДАННОЙ_ЗАДАЧИ
 
-### Health
+### Health — PostgreSQL должна быть подключена
 GET {{baseUrl}}/api/health
 
-### Get tasks
+### Register — выполните один раз или используйте собственные данные
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{"name":"Дмитрий Статов","email":"dmitry@example.com","password":"password123"}
+
+### Login — REST Client должен сохранить connect.sid
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{"email":"dmitry@example.com","password":"password123"}
+
+### Current user and taskCount
+GET {{baseUrl}}/api/auth/me
+
+### Get all tasks (requires login)
 GET {{baseUrl}}/api/tasks
 
-### Create task
+### Filter by status
+GET {{baseUrl}}/api/tasks?status=В%20работе
+
+### Filter by priority
+GET {{baseUrl}}/api/tasks?priority=Высокий
+
+### Filter by project
+GET {{baseUrl}}/api/tasks?project=Учёба
+
+### Create a task with description and dueDate
 POST {{baseUrl}}/api/tasks
 Content-Type: application/json
 
-{"title":"Проверить REST API","project":"TaskFlow","status":"В работе","priority":"Высокий"}
+{"title":"Проверить API","description":"Проверить сохранение задачи","project":"TaskFlow","status":"В работе","priority":"Высокий","dueDate":"2026-12-10"}
 
-### Update task
-PATCH {{baseUrl}}/api/tasks/1
+### Get one task — replace taskId with the UUID from POST response
+GET {{baseUrl}}/api/tasks/{{taskId}}
+
+### Update task description and status
+PATCH {{baseUrl}}/api/tasks/{{taskId}}
 Content-Type: application/json
 
-{"status":"Готово"}
+{"description":"Описание обновлено через PATCH","status":"Готово"}
 
-### Delete task
-DELETE {{baseUrl}}/api/tasks/1
+### Statistics from SQL COUNT
+GET {{baseUrl}}/api/stats
 
-### Invalid task (400)
+### Invalid date (expected 400)
 POST {{baseUrl}}/api/tasks
 Content-Type: application/json
 
-{"title":""}
+{"title":"Проверка даты","project":"TaskFlow","dueDate":"10.12.2026"}
 
-### Missing task (404)
-GET {{baseUrl}}/api/tasks/unknown
+### Empty title (expected 400)
+POST {{baseUrl}}/api/tasks
+Content-Type: application/json
+
+{"title":"","project":"TaskFlow"}
+
+### Unknown API route (expected 404)
+GET {{baseUrl}}/api/unknown
+
+### Delete the task (expected 204)
+DELETE {{baseUrl}}/api/tasks/{{taskId}}
+
+### Logout (expected 204)
+POST {{baseUrl}}/api/auth/logout

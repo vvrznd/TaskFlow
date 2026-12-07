@@ -54,13 +54,18 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Could not apply schema to $database." }
     }
 
-    $encodedPassword = [Uri]::EscapeDataString($password)
     $secret = ((1..4 | ForEach-Object { [Guid]::NewGuid().ToString('N') }) -join '')
+    $escapedPassword = $password.Replace('\', '\\').Replace('"', '\"')
     $envText = @(
         'PORT=3000'
-        "DATABASE_URL=postgresql://postgres:$encodedPassword@127.0.0.1:5432/taskflow"
+        'DB_HOST=127.0.0.1'
+        'DB_PORT=5432'
+        'DB_NAME=taskflow'
+        'DB_USER=postgres'
+        "DB_PASSWORD=`"$escapedPassword`""
         "SESSION_SECRET=$secret"
         'CLIENT_ORIGIN=http://localhost:5173'
+        'COOKIE_SECURE=false'
         'NODE_ENV=development'
         ''
     ) -join "`n"

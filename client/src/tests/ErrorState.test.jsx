@@ -1,0 +1,2 @@
+import{render,screen}from'@testing-library/react';import{describe,it,expect,vi}from'vitest';import ErrorState from'../components/ErrorState.jsx';
+describe('ErrorState',()=>{it('показывает сообщение и кнопку повтора',()=>{render(<ErrorState onRetry={vi.fn()}/>);expect(screen.getByRole('alert')).toHaveTextContent('Не удалось загрузить данные');expect(screen.getByRole('button',{name:'Повторить'})).toBeInTheDocument()})});

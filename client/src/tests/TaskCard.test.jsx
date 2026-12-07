@@ -1,0 +1,3 @@
+import {render,screen} from '@testing-library/react';import{MemoryRouter}from'react-router-dom';import{describe,it,expect,vi}from'vitest';import TaskCard from'../components/TaskCard.jsx';
+const task={id:'1',title:'Подготовить отчёт',description:'Проверить требования',project:'Учёба',status:'В работе',priority:'Высокий'};
+describe('TaskCard',()=>{it('показывает название и проект задачи',()=>{render(<MemoryRouter><TaskCard task={task} onEdit={vi.fn()} onDelete={vi.fn()} onStatus={vi.fn()}/></MemoryRouter>);expect(screen.getByText('Подготовить отчёт')).toBeInTheDocument();expect(screen.getByText('Учёба')).toBeInTheDocument()})});
